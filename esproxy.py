@@ -122,6 +122,9 @@ def get_consolidated_param_type(values):
 def test_params(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_params
 
+    min_timestamp = request.args.get('min_timestamp')
+    max_timestamp = request.args.get('max_timestamp')
+
     # XXX might need nested datatype for this type of query
     """
     r = client.search(index='eessi', 
@@ -153,14 +156,29 @@ def test_params(group, test):
     """
 
     # XXX for now retrieve full documents and process them...
-    r = client.search(index='eessi', 
-       query={
-             "wildcard": {
-               "short_test_name.enum": {
-                 "value": group+"_"+test
-               }
-             }
-       })
+    q = {
+         "wildcard": {
+           "short_test_name.enum": { "value": group+"_"+test }
+         }
+    }
+
+    ts = {}
+    if min_timestamp is not None:
+        ts['gte'] = min_timestamp
+    if max_timestamp is not None:
+        ts['lte'] = max_timestamp
+
+    if len(ts) > 0:
+        q = {
+            'bool': {
+                'must': [
+                    q,
+                    { 'range': {'timestamp': ts } }
+                ]
+            }
+        }
+
+    r = client.search(index='eessi', query=q)
 
     occurring_parameters = set()
     occurring_parameter_values = {}
@@ -197,14 +215,33 @@ def test_params(group, test):
 def test_timeseries(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_timeseries
 
-    r = client.search(index='eessi', 
-        query={
-            "wildcard": {
-              "short_test_name.enum": {
-                "value": group+"_"+test
-              }
+    min_timestamp = request.args.get('min_timestamp')
+    max_timestamp = request.args.get('max_timestamp')
+
+    q = {
+        "wildcard": {
+            "short_test_name.enum": { "value": group+"_"+test }
+        }
+    }
+
+    ts = {}
+    if min_timestamp is not None:
+        ts['gte'] = min_timestamp
+    if max_timestamp is not None:
+        ts['lte'] = max_timestamp
+
+    if len(ts) > 0:
+        q = {
+            'bool': {
+                'must': [
+                    q,
+                    { 'range': {'timestamp': ts } }
+                ]
             }
-        },
+        }
+
+    r = client.search(index='eessi',
+        query=q,
         sort=[
             {"timestamp": "asc"}
         ],
@@ -241,6 +278,9 @@ def test_timeseries(group, test):
 @app.route("/reframe-api/tests/<group>/<test>/_software_stacks")
 def test_software_stacks(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_software_stacks
+    # XXX ignored
+    min_timestamp = request.args.get('min_timestamp')
+    max_timestamp = request.args.get('max_timestamp')
     return dict(software_stacks=["production"])
 
 
