@@ -17,7 +17,8 @@ def studies():
 
 @app.route("/reframe-api/tests")
 def groups():
-    #study = request.args.get('study')
+    # Ignored atm
+    study = request.args.get('study')
 
     r = client.search(index='eessi', 
        aggs={
@@ -45,6 +46,9 @@ def groups():
 
 @app.route("/reframe-api/tests/<group>")
 def tests_in_a_group(group):
+
+    # Ignored atm
+    study = request.args.get('study')
 
     r = client.search(index='eessi', 
         query={
@@ -124,6 +128,8 @@ def test_params(group, test):
 
     min_timestamp = request.args.get('min_timestamp')
     max_timestamp = request.args.get('max_timestamp')
+    # Ignored atm
+    study = request.args.get('study')
 
     # XXX might need nested datatype for this type of query
     """
@@ -217,6 +223,8 @@ def test_timeseries(group, test):
 
     min_timestamp = request.args.get('min_timestamp')
     max_timestamp = request.args.get('max_timestamp')
+    # Ignored atm
+    study = request.args.get('study')
 
     q = {
         "wildcard": {
@@ -278,9 +286,10 @@ def test_timeseries(group, test):
 @app.route("/reframe-api/tests/<group>/<test>/_software_stacks")
 def test_software_stacks(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_software_stacks
-    # XXX ignored
+    # Ignored atm
     min_timestamp = request.args.get('min_timestamp')
     max_timestamp = request.args.get('max_timestamp')
+    study = request.args.get('study')
     return dict(software_stacks=["production"])
 
 
