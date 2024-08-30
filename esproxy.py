@@ -3,6 +3,8 @@ import os, json
 from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
 
+# UI is at http://145.38.194.99:443/
+# Note: UNSECURE CONNECTION for the UI!
 client = Elasticsearch('https://145.38.194.99:80/', 
     api_key=os.environ['ES_API_KEY'],
     verify_certs=False)
@@ -85,6 +87,37 @@ def tests_in_a_group(group):
     )
     return jsonify(res)
 
+def get_consolidated_param_type(values):
+    str_match = False
+    float_match = False
+    int_match = False
+    for value in values:
+        try:
+            int(value)
+            int_match = True
+        except ValueError:
+            try:
+                float(value)
+                float_match = True
+            except ValueError:
+                str_match = True
+    if int_match:
+        if str_match:
+            return "mixed"
+        elif float_match:
+            return "float"  # int and float values -> float
+        else:
+            return "int"
+    else:
+        if float_match:
+            if str_match:
+                return "mixed"
+            else:
+                return "float"
+        else:
+            return "str"
+
+
 @app.route("/reframe-api/tests/<group>/<test>/_params")
 def test_params(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_params
@@ -131,6 +164,7 @@ def test_params(group, test):
 
     occurring_parameters = set()
     occurring_parameter_values = {}
+    occurring_parameter_counts = {}
     for hit in r['hits']['hits']:
         source = hit['_source']
         for tp in source['test_parameters']:
@@ -139,20 +173,23 @@ def test_params(group, test):
             occurring_parameters.add(name)
             if name not in occurring_parameter_values:
                 occurring_parameter_values[name] = set([value])
+                occurring_parameter_counts[name] = 1
             else:
                 occurring_parameter_values[name].add(value)
+                occurring_parameter_counts[name] += 1
 
-    
-    parameter_config = []
-    for pname in occurring_parameters:
-        for pvalue in occurring_parameter_values[pname]:
-            parameter_config.append({'tp_'+pname: pvalue})
+    total_count = len(r['hits']['hits'])
 
-    parameter_types = {pname: 'str' for pname in occurring_parameters}
+    parameters = []
+    for pname in occurring_parameters:        
+        # Determine type
+        values = sorted(occurring_parameter_values[pname])
+        p = {'name': pname, 'type': get_consolidated_param_type(values),
+            'values': values, 'has_missing': occurring_parameter_counts[pname] < total_count}
+        parameters.append(p)
 
     res = dict(
-        parameter_config=parameter_config,
-        parameter_types=parameter_types
+        parameters=parameters,
     )
     return jsonify(res)
 
