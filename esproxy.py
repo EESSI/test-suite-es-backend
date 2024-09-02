@@ -263,11 +263,12 @@ def test_timeseries(group, test):
     timeseries = []
     for hit in hits:
         source = hit['_source']
-        if source['perfvars'] is None:
-            continue
-        source['id'] = hit['_id']
-        source['performance_variables'] = source['perfvars']
+        if source['perfvars'] is not None:
+            source['performance_variables'] = source['perfvars']
+        else:
+            source['performance_variables'] = []
         del source['perfvars']
+        source['id'] = hit['_id']
         #source['test_parameters'] = []
         source['software_stack'] = 'production'
         source['is_production_software_stack'] = True
