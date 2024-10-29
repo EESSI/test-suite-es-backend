@@ -3,6 +3,8 @@ import os, json
 from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
 
+print(os.environ['ES_API_KEY'])
+
 # UI is at http://145.38.194.99:443/
 # Note: UNSECURE CONNECTION for the UI!
 client = Elasticsearch('https://145.38.194.99:80/', 
