@@ -2,6 +2,7 @@
 import os, json
 from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
+from functools import reduce
 
 print(os.environ['ES_API_KEY'])
 
@@ -285,6 +286,63 @@ def test_timeseries(group, test):
 
     return jsonify(res)
 
+@app.route("/reframe-api/tests/latest")
+def latest_tests():
+
+    aggs = {
+        'unique_systems':{
+            "terms" : { "field" : "system.enum",  "size" : 100000 }
+        },
+        'unique_modules':{
+            "terms" : { "field" : "check_params.module_name.enum",  "size" : 100000 }
+        },
+        'unique_tests_combinations':{
+            "terms": {
+                "size": 100000,
+                "script": "doc['system.enum'] + ' | ' + doc['check_params.module_name.enum']  + ' | ' + doc['check_params.device_type.enum'] + ' | ' +doc['check_params.scale.enum']"
+            },
+            "aggs":{
+                "top_modules": {
+                    "top_hits": {
+                        "_source": {
+                            "includes": [ "system", 
+                                          "check_params.module_name", 
+                                          "check_params.device_type", 
+                                          "check_params.scale", 
+                                          "timestamp", 
+                                          "result", 
+                                          "fail_phase",
+                                          "fail_reason",  ]
+                        },
+                        "sort": [
+                        {
+                            "timestamp": {
+                            "order": "desc"
+                            }
+                        }
+                        ],
+                        "size": 10
+                    }
+                }
+            }
+        },
+    }
+
+    r = client.search(index='eessi',
+        aggs=aggs,
+        size=0,
+        _source=False,
+    ).body
+
+    hits = list(map(lambda b: b['top_modules']['hits']['hits'],r['aggregations']['unique_tests_combinations']['buckets']))
+
+    res = dict(
+        unique_systems=list(map(lambda b: b['key'],r['aggregations']['unique_systems']['buckets'])), 
+        unique_modules=list(map(lambda b: b['key'],r['aggregations']['unique_modules']['buckets'])),
+        unique_module_tests=hits
+    )
+
+    return jsonify(res)
 
 @app.route("/reframe-api/tests/<group>/<test>/_software_stacks")
 def test_software_stacks(group, test):
@@ -294,7 +352,6 @@ def test_software_stacks(group, test):
     max_timestamp = request.args.get('max_timestamp')
     study = request.args.get('study')
     return dict(software_stacks=["production"])
-
 
 """
 r = client.search(index='eessi', query={
