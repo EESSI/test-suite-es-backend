@@ -4,7 +4,7 @@ from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
 from functools import reduce
 
-print(os.environ['ES_API_KEY'])
+#print(os.environ['ES_API_KEY'])
 
 # UI is at http://145.38.194.99:443/
 # Note: UNSECURE CONNECTION for the UI!
