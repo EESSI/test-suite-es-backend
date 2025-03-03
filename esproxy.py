@@ -7,7 +7,9 @@ from functools import reduce
 #print(os.environ['ES_API_KEY'])
 
 # The ElasticSearch UI is at http://145.38.194.99:443/
-# Note: UNSECURE CONNECTION for the UI!
+# Note: the CONNECTION for the ElasticSearch UI in using http and thus INSECURE!
+
+# Connect to the query
 client = Elasticsearch('https://145.38.194.99:80/', 
     api_key=os.environ['ES_API_KEY'],
     verify_certs=False)
@@ -16,6 +18,7 @@ app = Flask(__name__)
 
 @app.route("/reframe-api/_studies")
 def studies():
+    # Hardcoded to only "default", as we currently don't have studies in EESSI
     return jsonify(dict(studies=[dict(name='default')]))
 
 @app.route("/reframe-api/tests")
@@ -31,6 +34,7 @@ def groups():
              }
            }
        },
+       size=10000,
        _source=False
     ).body
 
@@ -72,7 +76,7 @@ def tests_in_a_group(group):
              }
            }
        },
-
+       size=1000,
        _source=False,
     ).body
 
@@ -169,7 +173,7 @@ def test_params(group, test):
          "wildcard": {
            "short_test_name.enum": { "value": group+"_"+test }
          }
-    }
+     }
 
     ts = {}
     if min_timestamp is not None:
@@ -187,7 +191,13 @@ def test_params(group, test):
             }
         }
 
-    r = client.search(index='eessi', query=q)
+    #print('QUERY:', q)
+
+    r = client.search(
+        index='eessi', 
+        query=q,
+        size=10000,
+        _source=["test_parameters"])
 
     occurring_parameters = set()
     occurring_parameter_values = {}
@@ -257,7 +267,7 @@ def test_timeseries(group, test):
             {"timestamp": "asc"}
         ],
         size=10000,
-       _source=True,
+        _source=True,
     ).body
 
     # XXX sort by timestamp
