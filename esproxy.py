@@ -289,12 +289,24 @@ def test_timeseries(group, test):
 @app.route("/reframe-api/tests/latest")
 def latest_tests():
 
+    query = {
+        "bool": {
+            "filter": {
+                "exists": {
+                    "field": "check_params"
+                }
+            }
+        }
+    }
+
     aggs = {
         'unique_systems':{
-            "terms" : { "field" : "system.enum",  "size" : 100000 }
+            "terms" : { "field" : "system.enum",  
+                       "size" : 100000 },
         },
         'unique_modules':{
-            "terms" : { "field" : "check_params.module_name.enum",  "size" : 100000 }
+            "terms" : { "field" : "check_params.module_name.enum",
+                         "size" : 100000 }
         },
         'unique_tests_combinations':{
             "terms": {
@@ -329,6 +341,7 @@ def latest_tests():
     }
 
     r = client.search(index='eessi',
+        query=query,
         aggs=aggs,
         size=0,
         _source=False,
