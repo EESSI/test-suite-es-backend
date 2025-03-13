@@ -296,8 +296,15 @@ def test_timeseries(group, test):
 
     return jsonify(res)
 
-@app.route("/reframe-api/tests/latest")
+@app.route("/reframe-api/tests/latest", methods=['GET','OPTIONS'])
 def latest_tests():
+
+    if request.method == "OPTIONS":
+        response = Flask.response_class()
+        response.headers.add("Access-Control-Allow-Origin", "http://localhost:8080")
+        response.headers.add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        response.headers.add("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        return response, 204  # No content response for preflight
 
     query = {
         "bool": {
@@ -359,13 +366,17 @@ def latest_tests():
 
     hits = list(map(lambda b: b['top_modules']['hits']['hits'],r['aggregations']['unique_tests_combinations']['buckets']))
 
-    res = dict(
+    res = jsonify(dict(
         unique_systems=list(map(lambda b: b['key'],r['aggregations']['unique_systems']['buckets'])), 
         unique_modules=list(map(lambda b: b['key'],r['aggregations']['unique_modules']['buckets'])),
         unique_module_tests=hits
-    )
+    ))
+    
+    res.headers.add("Access-Control-Allow-Origin", "http://localhost:8080")
+    res.headers.add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    res.headers.add("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
-    return jsonify(res)
+    return res
 
 @app.route("/reframe-api/tests/<group>/<test>/_software_stacks")
 def test_software_stacks(group, test):
