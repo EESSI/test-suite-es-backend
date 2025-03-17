@@ -193,29 +193,43 @@ def test_params(group, test):
 
     #print('QUERY:', q)
 
-    r = client.search(
-        index='eessi', 
-        query=q,
-        size=10000,
-        _source=["test_parameters"])
-
     occurring_parameters = set()
     occurring_parameter_values = {}
     occurring_parameter_counts = {}
-    for hit in r['hits']['hits']:
-        source = hit['_source']
-        for tp in source['test_parameters']:
-            name = tp['name']
-            value = tp['value']
-            occurring_parameters.add(name)
-            if name not in occurring_parameter_values:
-                occurring_parameter_values[name] = set([value])
-                occurring_parameter_counts[name] = 1
-            else:
-                occurring_parameter_values[name].add(value)
-                occurring_parameter_counts[name] += 1
+    total_count = 0
 
-    total_count = len(r['hits']['hits'])
+    search_after = None
+
+    while True:
+
+        r = client.search(
+            index='eessi',
+            query=q,
+            size=10000,
+            search_after=search_after,
+            _source=["test_parameters"])
+
+        hits = r['hits']['hits']
+
+        for hit in hits:
+            source = hit['_source']
+            for tp in source['test_parameters']:
+                name = tp['name']
+                value = tp['value']
+                occurring_parameters.add(name)
+                if name not in occurring_parameter_values:
+                    occurring_parameter_values[name] = set([value])
+                    occurring_parameter_counts[name] = 1
+                else:
+                    occurring_parameter_values[name].add(value)
+                    occurring_parameter_counts[name] += 1
+
+        total_count += len(hits)
+
+        if len(hits) < 10000:
+            break
+
+        search_after = hits[-1]['sort']
 
     parameters = []
     for pname in occurring_parameters:        
@@ -261,33 +275,42 @@ def test_timeseries(group, test):
             }
         }
 
-    r = client.search(index='eessi',
-        query=q,
-        sort=[
-            {"timestamp": "asc"}
-        ],
-        size=10000,
-        _source=True,
-    ).body
-
-    # XXX sort by timestamp
-    hits = r['hits']['hits']
-
     timeseries = []
-    for hit in hits:
-        source = hit['_source']
-        if source['perfvars'] is not None:
-            source['performance_variables'] = source['perfvars']
-        else:
-            source['performance_variables'] = []
-        del source['perfvars']
-        source['id'] = hit['_id']
-        #source['test_parameters'] = []
-        source['software_stack'] = 'production'
-        source['is_production_software_stack'] = True
-        source['environment'] = 'default'
-        source['timestamp'] = source['timestamp'][:-1]  # Strip off Z at the end
-        timeseries.append(source)
+    search_after = None
+
+    while True:
+
+        r = client.search(index='eessi',
+            query=q,
+            sort=[
+                {"timestamp": "asc"}
+            ],
+            size=10000,
+            search_after=search_after,
+            _source=True,
+        ).body
+
+        hits = r['hits']['hits']
+
+        for hit in hits:
+            source = hit['_source']
+            if source['perfvars'] is not None:
+                source['performance_variables'] = source['perfvars']
+            else:
+                source['performance_variables'] = []
+            del source['perfvars']
+            source['id'] = hit['_id']
+            #source['test_parameters'] = []
+            source['software_stack'] = 'production'
+            source['is_production_software_stack'] = True
+            source['environment'] = 'default'
+            source['timestamp'] = source['timestamp'][:-1]  # Strip off Z at the end
+            timeseries.append(source)
+
+        if len(hits) < 10000:
+            break
+
+        search_after = hits[-1]['sort']
 
     res = dict(
         name=group, subname=test,
