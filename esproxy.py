@@ -7,7 +7,7 @@ from functools import reduce
 #print(os.environ['ES_API_KEY'])
 
 # The ElasticSearch UI is at http://145.38.194.99:443/
-# Note: the CONNECTION for the ElasticSearch UI in using http and thus INSECURE!
+# Note: the CONNECTION for the ElasticSearch UI is using http and thus INSECURE!
 
 # Connect to the query
 client = Elasticsearch('https://145.38.194.99:80/', 
