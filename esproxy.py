@@ -226,9 +226,10 @@ def test_params(group, test):
 
         total_count += len(hits)
 
-        if len(hits) < 10000:
+        if len(hits) < 10000 or (len(hits) >= 1 and 'sort' not in hits[-1]):
             break
 
+        print(hits[-1])
         search_after = hits[-1]['sort']
 
     parameters = []
@@ -307,7 +308,7 @@ def test_timeseries(group, test):
             source['timestamp'] = source['timestamp'][:-1]  # Strip off Z at the end
             timeseries.append(source)
 
-        if len(hits) < 10000:
+        if len(hits) < 10000 or (len(hits) >= 1 and 'sort' not in hits[-1]):
             break
 
         search_after = hits[-1]['sort']
