@@ -2,7 +2,6 @@
 import os, json
 from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
-from functools import reduce
 
 #print(os.environ['ES_API_KEY'])
 
