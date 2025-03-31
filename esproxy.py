@@ -29,7 +29,8 @@ def groups():
        aggs={
            "group_counts": {
              "terms": {
-               "field": "short_test_name.enum"
+               "field": "short_test_name.enum",
+               "size": 100
              }
            }
        },
@@ -71,7 +72,8 @@ def tests_in_a_group(group):
                 "script": {
                     # short_test_name == "<group>_...."
                    "inline": "doc['short_test_name.enum'].getValue().substring(%d)" % (len(group)+1)
-                }
+                },
+                "size": 100
              }
            }
        },
