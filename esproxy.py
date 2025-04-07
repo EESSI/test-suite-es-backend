@@ -1,9 +1,34 @@
 #!/usr/bin/env python
-import os, json
+import os, json, re
 from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import BadRequest
 
 #print(os.environ['ES_API_KEY'])
+
+STUDY_REGEXP = r'[A-Za-z0-9\.-]+'
+GROUP_REGEXP = r'[A-Za-z0-9_-]+'
+TEST_REGEXP = r'[A-Za-z0-9_-]+'
+TIMESTAMP_REGEXP = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
+
+def get_request_argument(name, regexp):
+    value = request.args.get(name)
+    if value is None:
+        return value
+    m = re.match(regexp, value)
+    if m is None:
+        raise BadRequest('Value "%s" for parameter %s does not adhere to regexp "%s"' % (value, name, regexp))
+    return m.group(0)
+
+
+def validate_request_argument(name, value, regexp):
+    if value is None:
+        return value
+    m = re.match(regexp, value)
+    if m is None:
+        raise BadRequest('Value "%s" for parameter %s does not adhere to regexp "%s"' % (value, name, regexp))
+    return m.group(0)
+
 
 # The ElasticSearch UI is at http://145.38.194.99:443/
 # Note: the CONNECTION for the ElasticSearch UI is using http and thus INSECURE!
@@ -23,7 +48,7 @@ def studies():
 @app.route("/reframe-api/tests")
 def groups():
     # Ignored atm
-    study = request.args.get('study')
+    study = get_request_argument('study', STUDY_REGEXP)
 
     r = client.search(index='eessi', 
        aggs={
@@ -55,7 +80,9 @@ def groups():
 def tests_in_a_group(group):
 
     # Ignored atm
-    study = request.args.get('study')
+    study = get_request_argument('study', STUDY_REGEXP)
+
+    group = validate_request_argument('group', group, GROUP_REGEXP)
 
     r = client.search(index='eessi', 
         query={
@@ -134,10 +161,13 @@ def get_consolidated_param_type(values):
 def test_params(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_params
 
-    min_timestamp = request.args.get('min_timestamp')
-    max_timestamp = request.args.get('max_timestamp')
+    min_timestamp = get_request_argument('min_timestamp', TIMESTAMP_REGEXP)
+    max_timestamp = get_request_argument('max_timestamp', TIMESTAMP_REGEXP)
     # Ignored atm
-    study = request.args.get('study')
+    study = get_request_argument('study', STUDY_REGEXP)
+
+    group = validate_request_argument('group', group, GROUP_REGEXP)
+    test = validate_request_argument('test', test, TEST_REGEXP)
 
     # XXX might need nested datatype for this type of query
     """
@@ -230,7 +260,6 @@ def test_params(group, test):
         if len(hits) < 10000 or (len(hits) >= 1 and 'sort' not in hits[-1]):
             break
 
-        print(hits[-1])
         search_after = hits[-1]['sort']
 
     parameters = []
@@ -246,14 +275,18 @@ def test_params(group, test):
     )
     return jsonify(res)
 
+
 @app.route("/reframe-api/tests/<group>/<test>/_timeseries")
 def test_timeseries(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_timeseries
 
-    min_timestamp = request.args.get('min_timestamp')
-    max_timestamp = request.args.get('max_timestamp')
+    min_timestamp = get_request_argument('min_timestamp', TIMESTAMP_REGEXP)
+    max_timestamp = get_request_argument('max_timestamp', TIMESTAMP_REGEXP)
     # Ignored atm
-    study = request.args.get('study')
+    study = get_request_argument('study', STUDY_REGEXP)
+
+    group = validate_request_argument('group', group, GROUP_REGEXP)
+    test = validate_request_argument('test', test, TEST_REGEXP)
 
     q = {
         "wildcard": {
@@ -320,6 +353,7 @@ def test_timeseries(group, test):
         )
 
     return jsonify(res)
+
 
 @app.route("/reframe-api/tests/latest", methods=['GET','OPTIONS'])
 def latest_tests():
@@ -403,23 +437,14 @@ def latest_tests():
 
     return res
 
+
 @app.route("/reframe-api/tests/<group>/<test>/_software_stacks")
 def test_software_stacks(group, test):
     # https://monitor.hpcv-performanc.src.surf-hosted.nl/reframe-api/tests/CUDA/CUFFT/_software_stacks
     # Ignored atm
-    min_timestamp = request.args.get('min_timestamp')
-    max_timestamp = request.args.get('max_timestamp')
-    study = request.args.get('study')
+    min_timestamp = get_request_argument('min_timestamp', TIMESTAMP_REGEXP)
+    max_timestamp = get_request_argument('max_timestamp', TIMESTAMP_REGEXP)
+    study = get_request_argument('study', STUDY_REGEXP)
+    group = validate_request_argument('group', group, GROUP_REGEXP)
+    test = validate_request_argument('test', test, TEST_REGEXP)
     return dict(software_stacks=["production"])
-
-"""
-r = client.search(index='eessi', query={
-   "wildcard": {
-     "name.enum": {
-        "value": "*Py*"
-     }
-  }
-}).body
-
-print(json.dumps(r))
-"""
