@@ -339,6 +339,7 @@ def test_timeseries(group, test):
             source['software_stack'] = 'production'
             source['is_production_software_stack'] = True
             source['environment'] = 'default'
+            source['study'] = 'default'
             source['timestamp'] = source['timestamp'][:-1]  # Strip off Z at the end
             timeseries.append(source)
 
