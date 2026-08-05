@@ -5,6 +5,10 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest
 
 #print(os.environ['ES_API_KEY'])
+ES_API_KEY = os.environ['ES_API_KEY']
+ES_VERIFY_CERTS = os.environ.get('ES_VERIFY_CERTS', '') == "YES"
+ES_URL = os.environ.get('ES_URL', 'https://145.38.194.99:80/')
+ES_INDEX = os.environ.get('ES_INDEX', 'eessi')
 
 STUDY_REGEXP = r'[A-Za-z0-9\.-]+'
 GROUP_REGEXP = r'[A-Za-z0-9_-]+'
@@ -34,23 +38,33 @@ def validate_request_argument(name, value, regexp):
 # Note: the CONNECTION for the ElasticSearch UI is using http and thus INSECURE!
 
 # Connect to the query
-client = Elasticsearch('https://145.38.194.99:80/', 
-    api_key=os.environ['ES_API_KEY'],
-    verify_certs=False)
+client = Elasticsearch(ES_URL,
+                       api_key=ES_API_KEY,
+                       verify_certs=ES_VERIFY_CERTS)
 
 app = Flask(__name__)
 
 @app.route("/reframe-api/_studies")
 def studies():
-    # Hardcoded to only "default", as we currently don't have studies in EESSI
-    return jsonify(dict(studies=[dict(name='default')]))
+    resp = client.search(index=ES_INDEX,
+                             aggs={
+                                 "unique_values": {
+                                     "terms": {"field": "study.keyword", "size": 1000}
+                                 }
+                             },
+                             size=0)
+    studies = [bucket["key"] for bucket in resp["aggregations"]["unique_values"]["buckets"]]
+    if len(studies) == 0:
+        studies = ["default"]
+    return jsonify(studies)
+
 
 @app.route("/reframe-api/tests")
 def groups():
     # Ignored atm
     study = get_request_argument('study', STUDY_REGEXP)
 
-    r = client.search(index='eessi', 
+    r = client.search(index=ES_INDEX,
        aggs={
            "group_counts": {
              "terms": {
@@ -84,7 +98,7 @@ def tests_in_a_group(group):
 
     group = validate_request_argument('group', group, GROUP_REGEXP)
 
-    r = client.search(index='eessi', 
+    r = client.search(index=ES_INDEX,
         query={
             "wildcard": {
               "short_test_name.enum": {
@@ -171,7 +185,7 @@ def test_params(group, test):
 
     # XXX might need nested datatype for this type of query
     """
-    r = client.search(index='eessi', 
+    r = client.search(index=ES_INDEX, 
        query={
              "wildcard": {
                "short_test_name.enum": {
@@ -234,7 +248,7 @@ def test_params(group, test):
     while True:
 
         r = client.search(
-            index='eessi',
+            index=ES_INDEX,
             query=q,
             size=10000,
             search_after=search_after,
@@ -315,7 +329,7 @@ def test_timeseries(group, test):
 
     while True:
 
-        r = client.search(index='eessi',
+        r = client.search(index=ES_INDEX,
             query=q,
             sort=[
                 {"timestamp": "asc"}
@@ -417,7 +431,7 @@ def latest_tests():
         },
     }
 
-    r = client.search(index='eessi',
+    r = client.search(index=ES_INDEX,
         query=query,
         aggs=aggs,
         size=0,
