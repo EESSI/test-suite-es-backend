@@ -154,12 +154,12 @@ Get datapoints for a specific set of test results
 URL parameters
 --------------
 
-`study`
+* `study`
     Restrict the results to a specific study.
     
     Note: using `study=default` is different from not specifying the study!
     The latter will include all studies.
     
-`min_timestamp`/`max_timestamp`
+* `min_timestamp`/`max_timestamp`
     Timestamps should have the format `2026-07-08T22:00:00Z`
     and specify a time in UTC
