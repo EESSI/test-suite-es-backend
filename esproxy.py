@@ -9,11 +9,22 @@ ES_VERIFY_CERTS = os.environ.get('ES_VERIFY_CERTS', '') == 'YES'
 ES_URL = os.environ.get('ES_URL', 'https://145.38.194.99:80/')
 ES_INDEX = os.environ.get('ES_INDEX', 'eessi')
 ES_API_VERSION = os.environ.get('ES_API_VERSION', 'eessi')
+GIT_LINK_BASE = os.environ.get('GIT_LINK_BASE', None)
+SRC_ROOT = os.environ.get('SRC_ROOT', None)
 
 STUDY_REGEXP = r'[A-Za-z0-9\.\-_]+'
 GROUP_REGEXP = r'[A-Za-z0-9_-]+'
 TEST_REGEXP = r'[A-Za-z0-9_-]+'
 TIMESTAMP_REGEXP = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
+
+def normalize_source_file(src):
+    if SRC_ROOT is None:
+        return src
+    splitted = src.split(os.sep)
+    if SRC_ROOT in splitted:
+        idx = splitted.index(SRC_ROOT)
+        splitted = splitted[idx:]
+    return os.sep.join(splitted)
 
 def get_request_argument(name, regexp):
     value = request.args.get(name)
@@ -382,6 +393,51 @@ def test_params(group, test):
     return jsonify(res)
 
 
+@app.route('/reframe-api/tests/<group>/<test>/_software_stacks')
+def test_software_stacks(group, test):
+    if ES_API_VERSION == 'eessi':
+        # Ignored atm, EESSI doesn't have the concept of software stacks
+        return dict(software_stacks=['production'])
+
+    group = validate_request_argument('group', group, GROUP_REGEXP)
+    test = validate_request_argument('test', test, TEST_REGEXP)
+    # Optional
+    study = get_request_argument('study', STUDY_REGEXP)
+    min_timestamp = get_request_argument('min_timestamp', TIMESTAMP_REGEXP)
+    max_timestamp = get_request_argument('max_timestamp', TIMESTAMP_REGEXP)
+
+    q = {
+        'bool': {
+            'filter': [
+                {'term': {'name.keyword': group}},
+                {'term': {'subname.keyword': test}}
+            ]
+        }
+    }
+
+    if study is not None:
+        q['bool']['filter'].append({'term': {'study.keyword': study}})
+
+    q = add_timestamp_to_query(q, min_timestamp, max_timestamp)
+
+    r = client.search(index=ES_INDEX,
+       query=q,
+       aggs={
+           'parameters': {
+               'terms': {
+                   'field': 'software_stack.keyword'
+               }
+           }
+       },
+       _source=False,
+    ).body
+
+    software_stacks = [ e['key'] for e in r['aggregations']['parameters']['buckets'] ]
+    software_stacks.sort()
+
+    return {'software_stacks': software_stacks}
+
+
 @app.route('/reframe-api/tests/<group>/<test>/_timeseries')
 def test_timeseries(group, test):
 
@@ -435,6 +491,7 @@ def test_timeseries(group, test):
 
         for hit in hits:
             source = hit['_source']
+            print(source)
             if source['perfvars'] is not None:
                 source['performance_variables'] = source['perfvars']
             else:
@@ -446,7 +503,27 @@ def test_timeseries(group, test):
             source.setdefault('is_production_software_stack', True)
             source.setdefault('environment', 'default')
             source.setdefault('study', 'default')
+
             source['timestamp'] = source['timestamp'][:-1]  # Strip off Z at the end
+
+            if 'filename' in source and source['filename'] != None and source['filename'] != '':
+                source_filename = normalize_source_file(source['filename'])
+                if 'suite_commit' in source:
+                    test_suite_commit = source['suite_commit']
+                    if test_suite_commit is not None:
+                        # https://git.ia.surf.nl/reframe/reframe-surf/-/blob/b583f4d54680999b8f65a83bf344572b7e2e8bd6/production_tests/applications/blender/blender.py
+                        source['git_link'] = GIT_LINK_BASE + '/' + test_suite_commit + '/' + source_filename
+                elif 'suite_version' in source:
+                    test_suite_version = source['suite_version']
+                    if test_suite_version is not None:
+                        # https://git.ia.surf.nl/reframe/reframe-surf/-/blob/1.24.10/production_tests/applications/blender/blender.py?ref_type=tags
+                        source['git_link'] = GIT_LINK_BASE + '/' + test_suite_version + '/' + source_filename
+                elif 'suite_branch' in source:
+                    test_suite_branch = source['suite_branch']
+                    if test_suite_branch is not None:
+                        # https://git.ia.surf.nl/reframe/reframe-surf/-/blob/main/production_tests/applications/blender/blender.py
+                        source['git_link'] = GIT_LINK_BASE + '/' + test_suite_branch + '/' + source_filename
+
             timeseries.append(source)
 
         if len(hits) < 10000 or (len(hits) >= 1 and 'sort' not in hits[-1]):
@@ -461,51 +538,6 @@ def test_timeseries(group, test):
     )
 
     return jsonify(res)
-
-
-@app.route('/reframe-api/tests/<group>/<test>/_software_stacks')
-def test_software_stacks(group, test):
-    if ES_API_VERSION == 'eessi':
-        # Ignored atm, EESSI doesn't have the concept of software stacks
-        return dict(software_stacks=['production'])
-
-    group = validate_request_argument('group', group, GROUP_REGEXP)
-    test = validate_request_argument('test', test, TEST_REGEXP)
-    # Optional
-    study = get_request_argument('study', STUDY_REGEXP)
-    min_timestamp = get_request_argument('min_timestamp', TIMESTAMP_REGEXP)
-    max_timestamp = get_request_argument('max_timestamp', TIMESTAMP_REGEXP)
-
-    q = {
-        'bool': {
-            'filter': [
-                {'term': {'name.keyword': group}},
-                {'term': {'subname.keyword': test}}
-            ]
-        }
-    }
-
-    if study is not None:
-        q['bool']['filter'].append({'term': {'study.keyword': study}})
-
-    q = add_timestamp_to_query(q, min_timestamp, max_timestamp)
-
-    r = client.search(index=ES_INDEX,
-       query=q,
-       aggs={
-           'parameters': {
-               'terms': {
-                   'field': 'software_stack.keyword'
-               }
-           }
-       },
-       _source=False,
-    ).body
-
-    software_stacks = [ e['key'] for e in r['aggregations']['parameters']['buckets'] ]
-    software_stacks.sort()
-
-    return {'software_stacks': software_stacks}
 
 
 @app.route('/reframe-api/tests/latest', methods=['GET','OPTIONS'])
