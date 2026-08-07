@@ -27,17 +27,21 @@ With options: `/tests[?study=<study>]`
 
 ```
 {
-    "size": <int>,                                      # Number of different group entries
-    "tests": [                                          # XXX this should really be called "groups"
-        {
-            "key": <string>,                            # Always same as name?
-            "name": <string>,
-            "doc_count": <int>                          # Number of test records in the group
-        },
-        ...
-    ]
+    "tests": {
+        "size": <int>,                                      # Number of different group entries
+        "tests": [                                          # XXX this should really be called "groups"
+            {
+                "key": <string>,
+                "name": <string>,                           # XXX Always same as key, and not used by the frontend
+                "doc_count": <int>                          # Number of test records in the group
+            },
+            ...
+        ]
+    }
 }
 ```
+
+Note: the frontend displays these in the order in which they are provided
     
     
 `/tests/<group>`
@@ -50,17 +54,22 @@ With options: `/tests/<group>[?study=<study>]`
 
 ```
 {
-    "size": <int>,                                      # Number of different test entries
-    "tests": [
-        {
-            "key": <string>,                            # Always same as name?
-            "name": <string>,
-            "doc_count": <int>                          # Number of test records
-        },
-        ...
-    ]
+    "tests": {
+        "size": <int>,                                      # Number of different test entries
+        "tests": [
+            {
+                "key": <string>,
+                "name": <string>,                           # XXX Always same as key, and not used by the frontend
+                "doc_count": <int>                          # Number of test records
+            },
+            ...
+        ]
+    }
 }
 ```
+
+Note: the frontend displays these in the order in which they are provided
+
 
 `/tests/<group>/<test>/_software_stack`
 ---------------------------------------
@@ -78,6 +87,7 @@ With options: `/tests/<group>/<test>/_software_stack[?study=<study>&min_timestam
     ]
 }
 ```
+
 
 `/tests/<group>/<test>/_params`
 -------------------------------
@@ -100,7 +110,8 @@ With options: `/tests/<group>/<test>/_params[?study=<study>&min_timestamp=<ts>&m
     ]
 }
 ```
-    
+
+
 `/tests/<group>/<test>/_timeseries`
 -----------------------------------
 
@@ -155,12 +166,15 @@ With options: `/tests/<group>/<test>/_timeseries[?study=<study>&min_timestamp=<t
                 },
                 ...
             ],
+
+            # XXX the SURF results from the ES instance seem to have many more fields
         },
         ...
     ]
 }
 ```
-    
+
+
 URL parameters
 --------------
 
