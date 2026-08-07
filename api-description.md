@@ -18,10 +18,12 @@ Get studies
 }
 ```
 
-`/tests[?study=<study>]`
-------------------------
+`/tests`
+--------
 
 Retrieve test groups, possibly restricted to a specific study
+
+With options: `/tests[?study=<study>]`
 
 ```
 {
@@ -38,11 +40,13 @@ Retrieve test groups, possibly restricted to a specific study
 ```
     
     
-`/tests/<group>[?study=<study>]`
---------------------------------
+`/tests/<group>`
+----------------
 
 Retrieve tests present within a specific group, possibly restricted 
 to a specific study
+
+With options: `/tests/<group>[?study=<study>]`
 
 ```
 {
@@ -58,10 +62,12 @@ to a specific study
 }
 ```
 
-`/tests/<group>/<test>/_software_stack[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
----------------------------------------------------------------------------------------------
+`/tests/<group>/<test>/_software_stack`
+---------------------------------------
 
 Get software stacks for a specific set of test results
+
+With options: `/tests/<group>/<test>/_software_stack[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
 
 ```
 {
@@ -73,10 +79,12 @@ Get software stacks for a specific set of test results
 }
 ```
 
-`/tests/<group>/<test>/_params[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
--------------------------------------------------------------------------------------
+`/tests/<group>/<test>/_params`
+-------------------------------
 
 Get test parameters used for a specific set of test results
+
+With options: `/tests/<group>/<test>/_params[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
 
 ```
 {
@@ -93,15 +101,17 @@ Get test parameters used for a specific set of test results
 }
 ```
     
-`/tests/<group>/<test>/_timeseries[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
------------------------------------------------------------------------------------------
+`/tests/<group>/<test>/_timeseries`
+-----------------------------------
 
 Get datapoints for a specific set of test results
+
+With options: `/tests/<group>/<test>/_timeseries[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
     
 ```
 {
     "doc_count": <int>,                                 # Number of total test records (XXX so not # of params)
-    "timeseries": [
+    "timeseries": [                                     # XXX Records or datapoints would be a better name, as there is no real time series (only implicitly)
         {
             "id": <int|string>,                         # int for SURF, string for EESSI
             "timestamp": <string>                       # 2026-07-08T22:00:00
