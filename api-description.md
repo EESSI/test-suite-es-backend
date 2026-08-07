@@ -5,7 +5,7 @@ The dashboard frontend currently uses these API endpoints:
 
 Get studies
 
-```json
+```
 {
     "studies": [
         {
@@ -25,7 +25,7 @@ Retrieve test groups, possibly restricted to a specific study
 
 With options: `/tests[?study=<study>]`
 
-```json
+```
 {
     "size": <int>,                                      # Number of different group entries
     "tests": [                                          # XXX this should really be called "groups"
@@ -48,7 +48,7 @@ to a specific study
 
 With options: `/tests/<group>[?study=<study>]`
 
-```json
+```
 {
     "size": <int>,                                      # Number of different test entries
     "tests": [
@@ -69,7 +69,7 @@ Get software stacks for a specific set of test results
 
 With options: `/tests/<group>/<test>/_software_stack[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
 
-```json
+```
 {
     "software_stacks": [
         <string>,
@@ -86,7 +86,7 @@ Get test parameters used for a specific set of test results
 
 With options: `/tests/<group>/<test>/_params[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
 
-```json
+```
 {
     "doc_count": <int>,                                 # Number of total test records (XXX so not # of params)
     "parameters": [
@@ -108,7 +108,7 @@ Get datapoints for a specific set of test results
 
 With options: `/tests/<group>/<test>/_timeseries[?study=<study>&min_timestamp=<ts>&max_timestamp=<ts>]`
     
-```json
+```
 {
     "doc_count": <int>,                                 # Number of total test records (XXX so not # of params)
     "timeseries": [                                     # XXX Records or datapoints would be a better name, as there is no real time series (only implicitly)
