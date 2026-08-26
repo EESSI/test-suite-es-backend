@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 import os, json, re
-from elasticsearch import Elasticsearch
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import BadRequest
+import logging
 
 ES_API_KEY = os.environ['ES_API_KEY']
 ES_VERIFY_CERTS = os.environ.get('ES_VERIFY_CERTS', '') == 'YES'
@@ -11,6 +11,17 @@ ES_INDEX = os.environ.get('ES_INDEX', 'eessi')
 ES_API_VERSION = os.environ.get('ES_API_VERSION', 'eessi')
 GIT_LINK_BASE = os.environ.get('GIT_LINK_BASE', None)
 SRC_ROOT = os.environ.get('SRC_ROOT', None)
+
+# Argh, EESSI ES instance seems to be v8, while SURF one is v9.
+# And the different versions need different Python client modules
+if ES_API_VERSION == 'eessi':
+    from elasticsearch8 import Elasticsearch
+else:
+    # Assumes version is compatible with SURF instance (currently v9)
+    from elasticsearch import Elasticsearch
+
+DUMP_MAPPING_AND_SETTINGS = False
+DUMP_CLIENT_COMMUNICATION = False
 
 STUDY_REGEXP = r'[A-Za-z0-9\.\-_]+'
 GROUP_REGEXP = r'[A-Za-z0-9_-]+'
@@ -99,6 +110,11 @@ def add_timestamp_to_query(q, min_timestamp, max_timestamp):
     return q
 
 
+if DUMP_CLIENT_COMMUNICATION:
+    logging.basicConfig(level=logging.DEBUG)
+    logging.getLogger("elastic_transport").setLevel(logging.DEBUG)
+    logging.getLogger("elastic_transport.transport").setLevel(logging.DEBUG)
+
 # Get the party started...
 print('Connecting to %s, verify_certs is %s, index is %s' % (ES_URL, ES_VERIFY_CERTS, ES_INDEX))
 
@@ -107,6 +123,15 @@ client = Elasticsearch(
     ES_URL,
     api_key=ES_API_KEY,
     verify_certs=ES_VERIFY_CERTS)
+
+if DUMP_MAPPING_AND_SETTINGS:
+    print(client.info())
+    mapping = client.indices.get_mapping(index=ES_INDEX).body
+    settings = client.indices.get_settings(index=ES_INDEX).body
+    json.dump(mapping, open('mapping.'+ES_API_VERSION+'.json','wt'))
+    json.dump(settings, open('settings.'+ES_API_VERSION+'.json','wt'))
+
+# The app itself
 
 app = Flask(__name__)
 
