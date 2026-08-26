@@ -18,6 +18,7 @@ if ES_API_VERSION == 'eessi':
     from elasticsearch8 import Elasticsearch
 else:
     # Assumes version is compatible with SURF instance (currently v9)
+    assert ES_API_VERSION == 'surf'
     from elasticsearch import Elasticsearch
 
 DUMP_MAPPING_AND_SETTINGS = False
