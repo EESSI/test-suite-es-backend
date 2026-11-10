@@ -9,8 +9,12 @@ ES_VERIFY_CERTS = os.environ.get('ES_VERIFY_CERTS', '') == 'YES'
 ES_URL = os.environ.get('ES_URL', 'https://145.38.194.99:80/')
 ES_INDEX = os.environ.get('ES_INDEX', 'eessi')
 ES_API_VERSION = os.environ.get('ES_API_VERSION', 'eessi')
+PROXY_PREFIX = os.environ.get('PROXY_PREFIX', '/')              # E.g. "/" or "/reframe-api/"
 GIT_LINK_BASE = os.environ.get('GIT_LINK_BASE', None)
 SRC_ROOT = os.environ.get('SRC_ROOT', None)
+
+if PROXY_PREFIX[-1] != '/':
+    PROXY_PREFIX += '/'
 
 # Argh, EESSI ES instance seems to be v8, while SURF one is v9.
 # And the different versions need different Python client modules
@@ -136,7 +140,7 @@ if DUMP_MAPPING_AND_SETTINGS:
 
 app = Flask(__name__)
 
-@app.route('/reframe-api/_studies')
+@app.route(PROXY_PREFIX+'_studies')
 def studies():
     resp = client.search(
         index=ES_INDEX,
@@ -158,7 +162,7 @@ def studies():
     return jsonify(res)
 
 
-@app.route('/reframe-api/tests')
+@app.route(PROXY_PREFIX+'tests')
 def groups():
     # Optional
     study = get_request_argument('study', STUDY_REGEXP)
@@ -225,7 +229,7 @@ def groups():
     return jsonify(res)
     
 
-@app.route('/reframe-api/tests/<group>')
+@app.route(PROXY_PREFIX+'tests/<group>')
 def tests_in_a_group(group):
     group = validate_request_argument('group', group, GROUP_REGEXP)
     # Optional
@@ -302,7 +306,7 @@ def tests_in_a_group(group):
     })
 
 
-@app.route('/reframe-api/tests/<group>/<test>/_params')
+@app.route(PROXY_PREFIX+'tests/<group>/<test>/_params')
 def test_params(group, test):
 
     group = validate_request_argument('group', group, GROUP_REGEXP)
@@ -419,7 +423,7 @@ def test_params(group, test):
     return jsonify(res)
 
 
-@app.route('/reframe-api/tests/<group>/<test>/_software_stacks')
+@app.route(PROXY_PREFIX+'tests/<group>/<test>/_software_stacks')
 def test_software_stacks(group, test):
     if ES_API_VERSION == 'eessi':
         # Ignored atm, EESSI doesn't have the concept of software stacks
@@ -464,7 +468,7 @@ def test_software_stacks(group, test):
     return {'software_stacks': software_stacks}
 
 
-@app.route('/reframe-api/tests/<group>/<test>/_timeseries')
+@app.route(PROXY_PREFIX+'tests/<group>/<test>/_timeseries')
 def test_timeseries(group, test):
 
     group = validate_request_argument('group', group, GROUP_REGEXP)
@@ -517,7 +521,7 @@ def test_timeseries(group, test):
 
         for hit in hits:
             source = hit['_source']
-            print(source)
+            #print(source)
             if source['perfvars'] is not None:
                 source['performance_variables'] = source['perfvars']
             else:
@@ -566,7 +570,7 @@ def test_timeseries(group, test):
     return jsonify(res)
 
 
-@app.route('/reframe-api/tests/latest', methods=['GET','OPTIONS'])
+@app.route(PROXY_PREFIX+'tests/latest', methods=['GET','OPTIONS'])
 def latest_tests():
 
     if request.method == 'OPTIONS':
