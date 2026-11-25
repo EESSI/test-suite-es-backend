@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local configuration, may contain the ES API key
+.env
+*.env
+
+# Output of `flask --app esproxy dump-mapping`
+mapping.*.json
+settings.*.json

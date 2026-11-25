@@ -1,0 +1,9 @@
+#!/bin/sh
+# Start the production server. Optionally pass a file with environment variables.
+set -e
+if [ -n "$1" ]; then
+    set -a      # export everything the env file sets
+    . "$(realpath "$1")"
+    set +a
+fi
+exec gunicorn wsgi:app

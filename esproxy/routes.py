@@ -1,32 +1,19 @@
-#!/usr/bin/env python
-import os, json, re
-from flask import Flask, jsonify, request
-from werkzeug.exceptions import BadRequest
+"""API endpoints. See api-description.md for the response formats.
+
+The routes live on a blueprint; create_app() mounts it under PROXY_PREFIX.
+"""
 import logging
+import os
+import re
 
-ES_API_KEY = os.environ['ES_API_KEY']
-ES_VERIFY_CERTS = os.environ.get('ES_VERIFY_CERTS', '') == 'YES'
-ES_URL = os.environ.get('ES_URL', 'https://145.38.194.99:80/')
-ES_INDEX = os.environ.get('ES_INDEX', 'eessi')
-ES_API_VERSION = os.environ.get('ES_API_VERSION', 'eessi')
-PROXY_PREFIX = os.environ.get('PROXY_PREFIX', '/')              # E.g. "/" or "/reframe-api/"
-GIT_LINK_BASE = os.environ.get('GIT_LINK_BASE', None)
-SRC_ROOT = os.environ.get('SRC_ROOT', None)
+from flask import Blueprint, current_app, jsonify, request
+from werkzeug.exceptions import BadRequest
 
-if PROXY_PREFIX[-1] != '/':
-    PROXY_PREFIX += '/'
+from .es import get_client
 
-# Argh, EESSI ES instance seems to be v8, while SURF one is v9.
-# And the different versions need different Python client modules
-if ES_API_VERSION == 'eessi':
-    from elasticsearch8 import Elasticsearch
-else:
-    # Assumes version is compatible with SURF instance (currently v9)
-    assert ES_API_VERSION == 'surf'
-    from elasticsearch import Elasticsearch
+logger = logging.getLogger(__name__)
 
-DUMP_MAPPING_AND_SETTINGS = False
-DUMP_CLIENT_COMMUNICATION = False
+bp = Blueprint('api', __name__)
 
 STUDY_REGEXP = r'[A-Za-z0-9\.\-_]+'
 GROUP_REGEXP = r'[A-Za-z0-9_-]+'
@@ -34,11 +21,12 @@ TEST_REGEXP = r'[A-Za-z0-9_-]+'
 TIMESTAMP_REGEXP = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 
 def normalize_source_file(src):
-    if SRC_ROOT is None:
+    src_root = current_app.config['SRC_ROOT']
+    if src_root is None:
         return src
     splitted = src.split(os.sep)
-    if SRC_ROOT in splitted:
-        idx = splitted.index(SRC_ROOT)
+    if src_root in splitted:
+        idx = splitted.index(src_root)
         splitted = splitted[idx:]
     return os.sep.join(splitted)
 
@@ -114,36 +102,10 @@ def add_timestamp_to_query(q, min_timestamp, max_timestamp):
 
     return q
 
-
-if DUMP_CLIENT_COMMUNICATION:
-    logging.basicConfig(level=logging.DEBUG)
-    logging.getLogger("elastic_transport").setLevel(logging.DEBUG)
-    logging.getLogger("elastic_transport.transport").setLevel(logging.DEBUG)
-
-# Get the party started...
-print('Connecting to %s, verify_certs is %s, index is %s' % (ES_URL, ES_VERIFY_CERTS, ES_INDEX))
-
-# Connect to the query engine
-client = Elasticsearch(
-    ES_URL,
-    api_key=ES_API_KEY,
-    verify_certs=ES_VERIFY_CERTS)
-
-if DUMP_MAPPING_AND_SETTINGS:
-    print(client.info())
-    mapping = client.indices.get_mapping(index=ES_INDEX).body
-    settings = client.indices.get_settings(index=ES_INDEX).body
-    json.dump(mapping, open('mapping.'+ES_API_VERSION+'.json','wt'))
-    json.dump(settings, open('settings.'+ES_API_VERSION+'.json','wt'))
-
-# The app itself
-
-app = Flask(__name__)
-
-@app.route(PROXY_PREFIX+'_studies')
+@bp.route('/_studies')
 def studies():
-    resp = client.search(
-        index=ES_INDEX,
+    resp = get_client().search(
+        index=current_app.config['ES_INDEX'],
         aggs={
             'unique_values': {
                 'terms': {'field': 'study.keyword', 'size': 1000}
@@ -162,7 +124,7 @@ def studies():
     return jsonify(res)
 
 
-@app.route(PROXY_PREFIX+'tests')
+@bp.route('/tests')
 def groups():
     # Optional
     study = get_request_argument('study', STUDY_REGEXP)
@@ -170,7 +132,7 @@ def groups():
     query = None
     aggs = None
 
-    if ES_API_VERSION == 'surf':
+    if current_app.config['ES_API_VERSION'] == 'surf':
 
         query = {
              'bool': {
@@ -191,7 +153,7 @@ def groups():
             }
         }
 
-    elif ES_API_VERSION == 'eessi':
+    elif current_app.config['ES_API_VERSION'] == 'eessi':
 
         aggs = {
             'group_counts': {
@@ -199,8 +161,8 @@ def groups():
             }
         }
 
-    r = client.search(
-        index=ES_INDEX,
+    r = get_client().search(
+        index=current_app.config['ES_INDEX'],
         query=query,
         aggs=aggs,
         size=10000,
@@ -211,7 +173,7 @@ def groups():
     for bucket in r['aggregations']['group_counts']['buckets']:
         total_count += bucket['doc_count']
 
-    if ES_API_VERSION == 'eessi':
+    if current_app.config['ES_API_VERSION'] == 'eessi':
         tests = [ dict(key='EESSI', name='EESSI', doc_count=total_count) ]
     else:
         tests = r['aggregations']['group_counts']['buckets']
@@ -229,15 +191,15 @@ def groups():
     return jsonify(res)
     
 
-@app.route(PROXY_PREFIX+'tests/<group>')
+@bp.route('/tests/<group>')
 def tests_in_a_group(group):
     group = validate_request_argument('group', group, GROUP_REGEXP)
     # Optional
     study = get_request_argument('study', STUDY_REGEXP)
 
-    if ES_API_VERSION == 'eessi':
-        r = client.search(
-            index=ES_INDEX,
+    if current_app.config['ES_API_VERSION'] == 'eessi':
+        r = get_client().search(
+            index=current_app.config['ES_INDEX'],
             query={
                 'wildcard': {
                     'short_test_name.enum': {
@@ -283,8 +245,8 @@ def tests_in_a_group(group):
         if study is not None:
             query['bool']['filter'].append({'term': {'study.keyword': study}})
 
-        resp = client.search(
-            index=ES_INDEX,
+        resp = get_client().search(
+            index=current_app.config['ES_INDEX'],
             size=0,
             query=query,
             aggs={
@@ -306,7 +268,7 @@ def tests_in_a_group(group):
     })
 
 
-@app.route(PROXY_PREFIX+'tests/<group>/<test>/_params')
+@bp.route('/tests/<group>/<test>/_params')
 def test_params(group, test):
 
     group = validate_request_argument('group', group, GROUP_REGEXP)
@@ -318,7 +280,7 @@ def test_params(group, test):
 
     # XXX might need nested datatype for this type of query
     '''
-    r = client.search(index=ES_INDEX, 
+    r = get_client().search(index=current_app.config['ES_INDEX'], 
        query={
              'wildcard': {
                'short_test_name.enum': {
@@ -348,7 +310,7 @@ def test_params(group, test):
 
     # XXX for now retrieve full documents and process them...
     # todo: merge el versions
-    if ES_API_VERSION == 'eessi':
+    if current_app.config['ES_API_VERSION'] == 'eessi':
         q = {
             'wildcard': {
                 'short_test_name.enum': { 'value': group+'_'+test }
@@ -368,7 +330,7 @@ def test_params(group, test):
             q['bool']['filter'].append({'term': {'study.keyword': study}})
 
     q = add_timestamp_to_query(q, min_timestamp, max_timestamp)
-    # print('QUERY:', q)
+    logger.debug('Query: %s', q)
     # return jsonify({'q': q})
     occurring_parameters = set()
     occurring_parameter_values = {}
@@ -379,8 +341,8 @@ def test_params(group, test):
 
     while True:
         # XXX todo: check if this aggregation can be implemented server side
-        r = client.search(
-            index=ES_INDEX,
+        r = get_client().search(
+            index=current_app.config['ES_INDEX'],
             query=q,
             size=10000,
             search_after=search_after,
@@ -423,9 +385,9 @@ def test_params(group, test):
     return jsonify(res)
 
 
-@app.route(PROXY_PREFIX+'tests/<group>/<test>/_software_stacks')
+@bp.route('/tests/<group>/<test>/_software_stacks')
 def test_software_stacks(group, test):
-    if ES_API_VERSION == 'eessi':
+    if current_app.config['ES_API_VERSION'] == 'eessi':
         # Ignored atm, EESSI doesn't have the concept of software stacks
         return dict(software_stacks=['production'])
 
@@ -450,7 +412,7 @@ def test_software_stacks(group, test):
 
     q = add_timestamp_to_query(q, min_timestamp, max_timestamp)
 
-    r = client.search(index=ES_INDEX,
+    r = get_client().search(index=current_app.config['ES_INDEX'],
        query=q,
        aggs={
            'parameters': {
@@ -468,7 +430,7 @@ def test_software_stacks(group, test):
     return {'software_stacks': software_stacks}
 
 
-@app.route(PROXY_PREFIX+'tests/<group>/<test>/_timeseries')
+@bp.route('/tests/<group>/<test>/_timeseries')
 def test_timeseries(group, test):
 
     group = validate_request_argument('group', group, GROUP_REGEXP)
@@ -478,7 +440,7 @@ def test_timeseries(group, test):
     min_timestamp = get_request_argument('min_timestamp', TIMESTAMP_REGEXP)
     max_timestamp = get_request_argument('max_timestamp', TIMESTAMP_REGEXP)
 
-    if ES_API_VERSION == 'eessi':
+    if current_app.config['ES_API_VERSION'] == 'eessi':
         q = {
             'wildcard': {
                 'short_test_name.enum': { 'value': group+'_'+test }
@@ -507,7 +469,7 @@ def test_timeseries(group, test):
 
     while True:
 
-        r = client.search(index=ES_INDEX,
+        r = get_client().search(index=current_app.config['ES_INDEX'],
             query=q,
             sort=[
                 {'timestamp': 'asc'}
@@ -521,7 +483,6 @@ def test_timeseries(group, test):
 
         for hit in hits:
             source = hit['_source']
-            #print(source)
             if source['perfvars'] is not None:
                 source['performance_variables'] = source['perfvars']
             else:
@@ -542,17 +503,17 @@ def test_timeseries(group, test):
                     test_suite_commit = source['suite_commit']
                     if test_suite_commit is not None:
                         # https://git.ia.surf.nl/reframe/reframe-surf/-/blob/b583f4d54680999b8f65a83bf344572b7e2e8bd6/production_tests/applications/blender/blender.py
-                        source['git_link'] = GIT_LINK_BASE + '/' + test_suite_commit + '/' + source_filename
+                        source['git_link'] = current_app.config['GIT_LINK_BASE'] + '/' + test_suite_commit + '/' + source_filename
                 elif 'suite_version' in source:
                     test_suite_version = source['suite_version']
                     if test_suite_version is not None:
                         # https://git.ia.surf.nl/reframe/reframe-surf/-/blob/1.24.10/production_tests/applications/blender/blender.py?ref_type=tags
-                        source['git_link'] = GIT_LINK_BASE + '/' + test_suite_version + '/' + source_filename
+                        source['git_link'] = current_app.config['GIT_LINK_BASE'] + '/' + test_suite_version + '/' + source_filename
                 elif 'suite_branch' in source:
                     test_suite_branch = source['suite_branch']
                     if test_suite_branch is not None:
                         # https://git.ia.surf.nl/reframe/reframe-surf/-/blob/main/production_tests/applications/blender/blender.py
-                        source['git_link'] = GIT_LINK_BASE + '/' + test_suite_branch + '/' + source_filename
+                        source['git_link'] = current_app.config['GIT_LINK_BASE'] + '/' + test_suite_branch + '/' + source_filename
 
             timeseries.append(source)
 
@@ -570,15 +531,8 @@ def test_timeseries(group, test):
     return jsonify(res)
 
 
-@app.route(PROXY_PREFIX+'tests/latest', methods=['GET','OPTIONS'])
+@bp.route('/tests/latest')
 def latest_tests():
-
-    if request.method == 'OPTIONS':
-        response = Flask.response_class()
-        response.headers.add('Access-Control-Allow-Origin', 'http://localhost:8080')
-        response.headers.add('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        response.headers.add('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-        return response, 204  # No content response for preflight
 
     query = {
         'bool': {
@@ -631,7 +585,7 @@ def latest_tests():
         },
     }
 
-    r = client.search(index=ES_INDEX,
+    r = get_client().search(index=current_app.config['ES_INDEX'],
         query=query,
         aggs=aggs,
         size=0,
@@ -640,14 +594,8 @@ def latest_tests():
 
     hits = list(map(lambda b: b['top_modules']['hits']['hits'],r['aggregations']['unique_tests_combinations']['buckets']))
 
-    res = jsonify(dict(
-        unique_systems=list(map(lambda b: b['key'],r['aggregations']['unique_systems']['buckets'])), 
+    return jsonify(dict(
+        unique_systems=list(map(lambda b: b['key'],r['aggregations']['unique_systems']['buckets'])),
         unique_modules=list(map(lambda b: b['key'],r['aggregations']['unique_modules']['buckets'])),
         unique_module_tests=hits
     ))
-    
-    res.headers.add('Access-Control-Allow-Origin', 'http://localhost:8080')
-    res.headers.add('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-    res.headers.add('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-
-    return res

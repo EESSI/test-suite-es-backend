@@ -1,3 +1,9 @@
 #!/bin/sh
-source ./$1
-flask --app esproxy run --port 5151
+# Start the development server. Optionally pass a file with environment variables.
+set -e
+if [ -n "$1" ]; then
+    set -a      # export everything the env file sets
+    . "$(realpath "$1")"
+    set +a
+fi
+exec flask --app esproxy run --port 5151

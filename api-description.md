@@ -187,3 +187,23 @@ URL parameters
 * `min_timestamp`/`max_timestamp`
     Timestamps should have the format `2026-07-08T22:00:00Z`
     and specify a time in UTC
+
+
+Errors
+------
+
+All errors are returned as JSON, with the HTTP status code repeated in the body:
+
+```
+{
+    "status": <int>,
+    "error": <string>,                                  # Reason phrase, e.g. "Bad Request"
+    "message": <string>
+}
+```
+
+* `400` An invalid URL parameter or path segment, e.g. a malformed timestamp
+* `404` Unknown endpoint
+* `502` Elasticsearch returned an error, e.g. for a missing index
+* `503` Elasticsearch could not be reached
+* `500` Any other server error
